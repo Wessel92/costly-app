@@ -682,13 +682,13 @@ function generateVerificationCode() {
 function sendVerificationEmail(email, name, code) {
   // Initialize EmailJS (requires configuration by Wessel)
   if (typeof emailjs !== 'undefined') {
-    emailjs.init('YOUR_EMAILJS_PUBLIC_KEY');
+    emailjs.init('ZyEez2uAwwU-Mvxyb');
     const templateParams = {
       to_email: email,
       to_name: name,
       verification_code: code
     };
-    return emailjs.send('YOUR_EMAILJS_SERVICE_ID', 'YOUR_EMAILJS_TEMPLATE_ID', templateParams)
+    return emailjs.send('service_g551aar', 'template_3n1qi83', templateParams)
       .then(response => true)
       .catch(error => {
         console.log('EmailJS not configured, showing code on screen');
