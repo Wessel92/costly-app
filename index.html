@@ -222,6 +222,27 @@ select.form-input{-webkit-appearance:none;appearance:none}
 .ingredient-row{display:flex;align-items:center;gap:8px;padding:10px;background:var(--bg3);border-radius:var(--r-sm);font-size:.85rem}
 .ingredient-row input{flex:1;background:transparent;min-width:0}
 .ingredient-row button{width:24px;height:24px;border-radius:50%;background:var(--accent-dim);color:var(--accent);font-size:.7rem;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+/* Multi-image upload thumbnails */
+.upload-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.upload-thumb{position:relative;width:68px;height:68px;border-radius:var(--r-sm);overflow:hidden;border:1px solid rgba(255,255,255,.08)}
+.upload-thumb img{width:100%;height:100%;object-fit:cover}
+.upload-thumb .remove-thumb{position:absolute;top:2px;right:2px;width:20px;height:20px;background:rgba(0,0,0,.7);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.65rem;color:var(--danger);cursor:pointer}
+.ocr-progress{margin:12px 0;background:var(--bg3);border-radius:8px;overflow:hidden;height:6px}
+.ocr-progress-bar{height:100%;background:var(--accent);border-radius:8px;transition:width .3s ease;width:0}
+.ocr-status-text{font-size:.75rem;color:var(--text2);text-align:center;margin:6px 0}
+
+/* Parsed receipt items */
+.parsed-items{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow-y:auto}
+.parsed-item{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg3);border-radius:var(--r-sm);font-size:.82rem}
+.parsed-item .p-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.parsed-item .p-qty{color:var(--text3);font-size:.72rem;white-space:nowrap}
+.parsed-item .p-price{font-family:var(--mono);font-weight:600;color:var(--accent);white-space:nowrap}
+.parsed-item .p-remove{width:20px;height:20px;background:rgba(255,77,106,.1);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.6rem;color:var(--danger);cursor:pointer;flex-shrink:0}
+.parsed-store{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;background:var(--accent-dim);border-radius:20px;font-weight:600;font-size:.85rem;color:var(--accent);margin-bottom:12px}
+.parsed-total{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid rgba(255,255,255,.06);margin-top:8px;font-weight:700}
+.parsed-total .t-label{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(--text3)}
+.parsed-total .t-val{font-family:var(--mono);font-size:1.1rem;color:var(--accent)}
 </style>
 </head>
 <body>
@@ -439,38 +460,66 @@ select.form-input{-webkit-appearance:none;appearance:none}
 </div>
 </div><!-- /app -->
 
-<!-- ======== SCAN VIEW ======== -->
+<!-- ======== SCAN VIEW (Multi-image Receipt Scanner) ======== -->
 <div class="scan-view" id="scan-view">
   <div class="scan-header">
     <button class="scan-close" onclick="closeScanView()">Cancel</button>
-    <span style="font-weight:600;font-size:.88rem">Scan Receipt</span>
+    <span style="font-weight:600;font-size:.88rem">Scan Receipts</span>
     <span style="width:50px"></span>
   </div>
-  <div class="scan-area">
-    <div class="scan-frame">
-      <div class="corner-tr"></div><div class="corner-bl"></div>
-      <video id="camera-feed" autoplay playsinline style="width:100%;height:100%;object-fit:cover;border-radius:20px;display:none"></video>
-      <div id="scan-placeholder" style="text-align:center;padding:18px">
-        <div style="font-size:2.4rem;margin-bottom:8px">📷</div>
-        <div style="font-size:.78rem;color:var(--text3)">Camera preview</div>
-      </div>
+
+  <!-- Step 1: Upload images -->
+  <div id="receipt-scan-upload" style="flex:1;display:flex;flex-direction:column;padding:20px;overflow-y:auto">
+    <div style="text-align:center;padding:30px 0">
+      <div style="font-size:3rem;margin-bottom:10px">🧾</div>
+      <div style="font-weight:600;font-size:.95rem;margin-bottom:4px">Upload Receipt Photos</div>
+      <div style="font-size:.78rem;color:var(--text3);line-height:1.5">Take photos or select images of your receipts.<br>Multiple images supported — we'll extract everything automatically.</div>
     </div>
-    <div class="scan-hint">Position receipt in frame, or upload a photo</div>
+    <div class="upload-thumbs" id="receipt-thumbs"></div>
+    <div style="display:flex;gap:10px;margin-top:auto;padding-top:16px">
+      <button class="btn-primary" style="flex:1;background:var(--bg3);color:var(--text)" onclick="document.getElementById('receipt-file-multi').click()">
+        <input type="file" id="receipt-file-multi" accept="image/*" multiple style="display:none" onchange="handleReceiptFiles(event)">
+        📁 Choose Photos
+      </button>
+      <button class="btn-primary" style="flex:1;background:var(--bg3);color:var(--text)" onclick="captureReceiptPhoto()">
+        <input type="file" id="receipt-capture" accept="image/*" capture="environment" style="display:none" onchange="handleReceiptFiles(event)">
+        📸 Take Photo
+      </button>
+    </div>
+    <button class="btn-primary" id="receipt-scan-go" style="margin-top:10px;display:none" onclick="startReceiptOCR()">🔍 Scan & Extract</button>
   </div>
-  <div class="scan-actions">
-    <button class="btn-primary" onclick="document.getElementById('file-upload').click()" style="background:var(--bg3);color:var(--text)">
-      <input type="file" id="file-upload" accept="image/*" style="display:none" onchange="handleUpload(event)">
-      📁 Upload
-    </button>
-    <button class="btn-primary" onclick="takePhoto()">📸 Capture</button>
+
+  <!-- Step 2: OCR Processing -->
+  <div id="receipt-scan-processing" style="flex:1;display:none;flex-direction:column;align-items:center;justify-content:center;padding:30px">
+    <div class="ocr-spinner" style="width:40px;height:40px;border-width:3px;margin-bottom:16px"></div>
+    <div style="font-weight:600;font-size:.95rem;margin-bottom:6px">Reading Receipts...</div>
+    <div class="ocr-status-text" id="receipt-ocr-status">Preparing images...</div>
+    <div class="ocr-progress" style="width:80%;max-width:280px"><div class="ocr-progress-bar" id="receipt-ocr-bar"></div></div>
+  </div>
+
+  <!-- Step 3: Review extracted data -->
+  <div id="receipt-scan-results" style="flex:1;display:none;flex-direction:column;padding:20px;overflow-y:auto">
+    <div style="font-weight:600;font-size:.95rem;margin-bottom:14px">Review Extracted Receipt</div>
+    <div id="receipt-parsed-store"></div>
+    <div class="form-group" style="margin-bottom:10px">
+      <label class="form-label">Category</label>
+      <select class="form-input" id="rp-cat" style="padding:10px 12px"><option value="grocery">Groceries</option><option value="fuel">Fuel</option><option value="home">Home</option><option value="health">Health</option><option value="other">Other</option></select>
+    </div>
+    <div class="form-label" style="margin-bottom:6px">Items Found</div>
+    <div class="parsed-items" id="receipt-parsed-items"></div>
+    <div class="parsed-total" id="receipt-parsed-total"></div>
+    <div style="display:flex;gap:10px;margin-top:14px;padding-bottom:20px">
+      <button class="btn-primary" style="flex:1" onclick="saveScannedReceipt()">✅ Save Receipt</button>
+      <button class="btn-secondary" style="flex:1" onclick="resetReceiptScan()">↩ Re-scan</button>
+    </div>
   </div>
 </div>
 
-<!-- ======== RECEIPT MODAL ======== -->
+<!-- ======== RECEIPT MODAL (Manual Entry) ======== -->
 <div class="modal-overlay" id="receipt-modal">
   <div class="modal">
     <div class="modal-handle"></div>
-    <div class="modal-title">Add Receipt</div>
+    <div class="modal-title">Add Receipt Manually</div>
     <div class="form-group">
       <label class="form-label">Store / Supplier</label>
       <input type="text" class="form-input" id="r-store" placeholder="e.g. Checkers, Engen, Builders">
@@ -516,20 +565,33 @@ select.form-input{-webkit-appearance:none;appearance:none}
       <button class="btn-secondary" onclick="closeModal('recipe-modal')">Cancel</button>
     </div>
 
-    <!-- Scan step -->
+    <!-- Scan step (multi-image) -->
     <div id="recipe-step-scan" style="display:none">
       <div class="modal-title">Scan Recipe</div>
-      <p style="font-size:.8rem;color:var(--text2);margin-bottom:12px">Upload a photo of your recipe (cookbook, magazine, handwritten). Costly will extract ingredients automatically.</p>
-      <button class="btn-primary" style="margin-bottom:10px" onclick="document.getElementById('recipe-file-upload').click()">
-        <input type="file" id="recipe-file-upload" accept="image/*" style="display:none" onchange="handleRecipeUpload(event)">
-        📁 Upload Photo
-      </button>
-      <div id="ocr-status" style="display:none;text-align:center;padding:20px;color:var(--text2);font-size:.8rem">
-        <div class="ocr-spinner"></div>
-        <span>Reading recipe...</span>
+      <p style="font-size:.8rem;color:var(--text2);margin-bottom:12px">Upload photos of your recipe (cookbook, magazine, handwritten). Multiple pages supported — Costly extracts name &amp; ingredients automatically.</p>
+      <div class="upload-thumbs" id="recipe-thumbs"></div>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <button class="btn-primary" style="flex:1;padding:11px;font-size:.82rem" onclick="document.getElementById('recipe-file-upload').click()">
+          <input type="file" id="recipe-file-upload" accept="image/*" multiple style="display:none" onchange="handleRecipeFiles(event)">
+          📁 Choose Photos
+        </button>
+        <button class="btn-primary" style="flex:1;padding:11px;font-size:.82rem" onclick="document.getElementById('recipe-capture-input').click()">
+          <input type="file" id="recipe-capture-input" accept="image/*" capture="environment" style="display:none" onchange="handleRecipeFiles(event)">
+          📸 Take Photo
+        </button>
+      </div>
+      <button class="btn-primary" id="recipe-scan-go" style="display:none;margin-bottom:8px" onclick="startRecipeOCR()">🔍 Scan & Extract</button>
+      <div id="ocr-status" style="display:none;text-align:center;padding:16px;color:var(--text2);font-size:.8rem">
+        <div class="ocr-spinner" style="width:28px;height:28px;border-width:2.5px;margin:0 auto 10px"></div>
+        <div class="ocr-status-text" id="recipe-ocr-status-text">Reading recipe...</div>
+        <div class="ocr-progress" style="margin-top:8px"><div class="ocr-progress-bar" id="recipe-ocr-bar"></div></div>
       </div>
       <div id="recipe-ocr-results" style="display:none">
-        <div style="font-size:.75rem;color:var(--text3);margin-bottom:10px;text-transform:uppercase;font-weight:600">Detected Ingredients</div>
+        <div class="form-group" style="margin-bottom:10px">
+          <label class="form-label">Recipe Name</label>
+          <input type="text" class="form-input" id="ocr-recipe-name" placeholder="Detected recipe name">
+        </div>
+        <div style="font-size:.75rem;color:var(--text3);margin-bottom:8px;text-transform:uppercase;font-weight:600">Detected Ingredients</div>
         <div class="ingredient-review" id="ocr-ingredients"></div>
         <button class="btn-primary" style="margin-top:14px" onclick="saveRecipeFromOCR()">Save Recipe</button>
         <button class="btn-secondary" onclick="cancelRecipeOCR()">Cancel</button>
@@ -959,25 +1021,229 @@ function showToast(msg) {
 function openModal(id) { document.getElementById(id).classList.add('show'); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
-// Scan
-let camStream = null;
-function openScanView() { document.getElementById('scan-view').classList.add('show'); startCam(); }
-function closeScanView() { document.getElementById('scan-view').classList.remove('show'); stopCam(); }
-async function startCam() {
+// ====== MULTI-IMAGE RECEIPT SCANNER ======
+let receiptScanFiles = [];
+let receiptParsedData = null;
+
+function openScanView() {
+  resetReceiptScan();
+  document.getElementById('scan-view').classList.add('show');
+}
+function closeScanView() {
+  document.getElementById('scan-view').classList.remove('show');
+  receiptScanFiles = [];
+}
+
+function captureReceiptPhoto() { document.getElementById('receipt-capture').click(); }
+
+function handleReceiptFiles(e) {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  files.forEach(f => { if (f.type.startsWith('image/')) receiptScanFiles.push(f); });
+  renderReceiptThumbs();
+  e.target.value = '';
+}
+
+function renderReceiptThumbs() {
+  const c = document.getElementById('receipt-thumbs');
+  c.innerHTML = receiptScanFiles.map((f, i) => {
+    const url = URL.createObjectURL(f);
+    return `<div class="upload-thumb"><img src="${url}"><div class="remove-thumb" onclick="removeReceiptThumb(${i})">✕</div></div>`;
+  }).join('');
+  document.getElementById('receipt-scan-go').style.display = receiptScanFiles.length ? 'block' : 'none';
+}
+
+function removeReceiptThumb(i) {
+  receiptScanFiles.splice(i, 1);
+  renderReceiptThumbs();
+}
+
+function resetReceiptScan() {
+  receiptScanFiles = [];
+  receiptParsedData = null;
+  document.getElementById('receipt-scan-upload').style.display = 'flex';
+  document.getElementById('receipt-scan-processing').style.display = 'none';
+  document.getElementById('receipt-scan-results').style.display = 'none';
+  document.getElementById('receipt-thumbs').innerHTML = '';
+  document.getElementById('receipt-scan-go').style.display = 'none';
+}
+
+// SA store name patterns
+const SA_STORES = ['CHECKERS','PICK N PAY','PICK\'N PAY','PNP','WOOLWORTHS','WOOLIES','SPAR','SHOPRITE','MAKRO','GAME','BUILDERS','CLICKS','DISCHEM','DIS-CHEM','ENGEN','SHELL','CALTEX','SASOL','TOTAL','BP','FOOD LOVER','FOOD LOVERS'];
+
+function detectStoreName(text) {
+  const upper = text.toUpperCase();
+  for (const store of SA_STORES) {
+    if (upper.includes(store)) {
+      // Clean up the name
+      if (store === 'PNP') return 'Pick n Pay';
+      if (store === 'WOOLIES') return 'Woolworths';
+      if (store === 'PICK\'N PAY') return 'Pick n Pay';
+      return store.split(' ').map(w => w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
+    }
+  }
+  // Try first meaningful line
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 2 && l.length < 40);
+  if (lines.length > 0) {
+    const first = lines[0].replace(/[^a-zA-Z\s]/g, '').trim();
+    if (first.length >= 3 && first.length <= 30) return first;
+  }
+  return 'Unknown Store';
+}
+
+function parseReceiptItems(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 2);
+  const items = [];
+  const skipWords = /^(total|subtotal|sub total|change|cash|card|visa|mastercard|vat|tax|balance|tender|amount|rounding|eft|ref|date|time|tel|phone|branch|store|receipt|invoice|thank|welcome|member|points|savings|you saved|discount|promo|loyalty|acc|account|auth|pos|txn|slip)/i;
+  const pricePattern = /(?:R\s*)?(\d+[.,]\d{2})\s*$/;
+  const qtyPricePattern = /(\d+)\s*[@xX×]\s*(?:R\s*)?(\d+[.,]\d{2})\s*(?:=\s*(?:R\s*)?(\d+[.,]\d{2}))?/;
+  const leadingQtyPattern = /^(\d+)\s+(.+?)[\s.]*(?:R\s*)?(\d+[.,]\d{2})\s*$/;
+
+  lines.forEach(line => {
+    if (skipWords.test(line)) return;
+    if (line.length < 4 || line.length > 80) return;
+    if (/^\d{2}[\/\-]\d{2}[\/\-]\d{2,4}/.test(line)) return; // date line
+    if (/^\d{10,}/.test(line)) return; // barcode
+
+    let name, price, qty = 1;
+
+    // Pattern 1: "ITEM NAME x QTY @ R XX.XX = R XX.XX"
+    const qm = line.match(qtyPricePattern);
+    if (qm) {
+      qty = parseInt(qm[1]) || 1;
+      const unitPrice = parseFloat(qm[2].replace(',', '.'));
+      price = qm[3] ? parseFloat(qm[3].replace(',', '.')) : unitPrice * qty;
+      name = line.split(/\d+\s*[@xX×]/)[0].trim();
+      if (name && price) { items.push({ name: cleanItemName(name), price, qty, unitPrice }); return; }
+    }
+
+    // Pattern 2: "QTY ITEM NAME R XX.XX"
+    const lq = line.match(leadingQtyPattern);
+    if (lq) {
+      qty = parseInt(lq[1]) || 1;
+      name = lq[2].trim();
+      price = parseFloat(lq[3].replace(',', '.'));
+      if (name && price) { items.push({ name: cleanItemName(name), price, qty, unitPrice: price / qty }); return; }
+    }
+
+    // Pattern 3: "ITEM NAME .... R XX.XX"
+    const pm = line.match(pricePattern);
+    if (pm) {
+      price = parseFloat(pm[1].replace(',', '.'));
+      name = line.replace(pricePattern, '').replace(/R\s*$/, '').replace(/\.{2,}/g, ' ').trim();
+      if (name && name.length >= 2 && price > 0 && price < 50000) {
+        items.push({ name: cleanItemName(name), price, qty: 1, unitPrice: price });
+      }
+    }
+  });
+  return items;
+}
+
+function cleanItemName(name) {
+  return name.replace(/[^\w\s&'\/\-()]/g, '').replace(/\s+/g, ' ').trim()
+    .split(' ').map(w => w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+}
+
+async function startReceiptOCR() {
+  if (!receiptScanFiles.length) { showToast('Add at least one photo'); return; }
+  if (typeof Tesseract === 'undefined') { showToast('OCR library still loading...'); return; }
+
+  document.getElementById('receipt-scan-upload').style.display = 'none';
+  document.getElementById('receipt-scan-processing').style.display = 'flex';
+
+  let allText = '';
+  const total = receiptScanFiles.length;
+
   try {
-    const v = document.getElementById('camera-feed');
-    camStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' } });
-    v.srcObject = camStream; v.style.display = 'block';
-    document.getElementById('scan-placeholder').style.display = 'none';
-  } catch(e) {}
+    for (let i = 0; i < total; i++) {
+      document.getElementById('receipt-ocr-status').textContent = `Scanning image ${i + 1} of ${total}...`;
+      document.getElementById('receipt-ocr-bar').style.width = ((i / total) * 80) + '%';
+
+      const result = await Tesseract.recognize(receiptScanFiles[i], 'eng', {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            const pct = 80 * (i / total) + 80 * (m.progress / total);
+            document.getElementById('receipt-ocr-bar').style.width = pct + '%';
+          }
+        }
+      });
+      allText += result.data.text + '\n';
+    }
+
+    document.getElementById('receipt-ocr-status').textContent = 'Extracting items...';
+    document.getElementById('receipt-ocr-bar').style.width = '90%';
+
+    const store = detectStoreName(allText);
+    const items = parseReceiptItems(allText);
+    const calcTotal = items.reduce((s, it) => s + it.price, 0);
+
+    receiptParsedData = { store, items, total: calcTotal, date: new Date().toISOString().split('T')[0], rawText: allText };
+
+    // Show results
+    document.getElementById('receipt-parsed-store').innerHTML = `<div class="parsed-store">🏪 ${store}</div>`;
+
+    if (items.length === 0) {
+      document.getElementById('receipt-parsed-items').innerHTML = '<div style="text-align:center;padding:20px;color:var(--text3);font-size:.82rem">No items detected. Try clearer photos or enter manually.</div>';
+    } else {
+      renderParsedReceiptItems();
+    }
+
+    document.getElementById('receipt-parsed-total').innerHTML = `<span class="t-label">Total (${items.length} items)</span><span class="t-val">${houseData.currency} ${fmt(calcTotal)}</span>`;
+
+    document.getElementById('receipt-ocr-bar').style.width = '100%';
+    document.getElementById('receipt-scan-processing').style.display = 'none';
+    document.getElementById('receipt-scan-results').style.display = 'flex';
+  } catch (err) {
+    console.error('Receipt OCR error:', err);
+    showToast('OCR failed: ' + err.message);
+    resetReceiptScan();
+  }
 }
-function stopCam() {
-  if (camStream) { camStream.getTracks().forEach(t=>t.stop()); camStream=null; }
-  document.getElementById('camera-feed').style.display='none';
-  document.getElementById('scan-placeholder').style.display='block';
+
+function renderParsedReceiptItems() {
+  const c = houseData.currency;
+  document.getElementById('receipt-parsed-items').innerHTML = receiptParsedData.items.map((it, i) =>
+    `<div class="parsed-item">
+      <span class="p-name" contenteditable="true" onblur="receiptParsedData.items[${i}].name=this.textContent.trim()">${it.name}</span>
+      ${it.qty > 1 ? `<span class="p-qty">×${it.qty}</span>` : ''}
+      <span class="p-price">${c} ${fmt(it.price)}</span>
+      <div class="p-remove" onclick="removeReceiptParsedItem(${i})">✕</div>
+    </div>`
+  ).join('');
 }
-function takePhoto() { closeScanView(); openModal('receipt-modal'); showToast('📸 Enter receipt details'); }
-function handleUpload(e) { if(e.target.files[0]){closeScanView();openModal('receipt-modal');showToast('📷 Photo received — enter details');} }
+
+function removeReceiptParsedItem(i) {
+  receiptParsedData.items.splice(i, 1);
+  receiptParsedData.total = receiptParsedData.items.reduce((s, it) => s + it.price, 0);
+  renderParsedReceiptItems();
+  document.getElementById('receipt-parsed-total').innerHTML = `<span class="t-label">Total (${receiptParsedData.items.length} items)</span><span class="t-val">${houseData.currency} ${fmt(receiptParsedData.total)}</span>`;
+}
+
+function saveScannedReceipt() {
+  if (!receiptParsedData) return;
+  const cat = document.getElementById('rp-cat').value;
+  const { store, items, total, date } = receiptParsedData;
+
+  // Add items to price list
+  items.forEach(it => {
+    const key = it.name.toLowerCase();
+    if (!houseData.prices[key]) houseData.prices[key] = { name: it.name, history: [] };
+    houseData.prices[key].history.push({ price: it.unitPrice || it.price, store, date });
+    if (houseData.prices[key].history.length > 10) houseData.prices[key].history = houseData.prices[key].history.slice(-10);
+  });
+
+  houseData.receipts.unshift({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    store, total, cat, date,
+    items: items.map(it => ({ name: it.name, price: it.price, store, date })),
+    addedBy: currentUser.email
+  });
+
+  saveHouseData();
+  closeScanView();
+  showToast(`✅ Receipt saved — ${items.length} items added to prices!`);
+  renderAll();
+}
 
 // Save receipt
 function saveReceipt() {
@@ -1110,99 +1376,169 @@ function fuzzyMatchIngredient(ingredientName) {
   return bestMatch;
 }
 
-// OCR + parsing
-let ocrImageFile = null;
-async function handleRecipeUpload(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  ocrImageFile = file;
+// ====== MULTI-IMAGE RECIPE SCANNER ======
+let recipeScanFiles = [];
 
-  document.getElementById('ocr-status').style.display = 'flex';
-  document.getElementById('recipe-ocr-results').style.display = 'none';
+function handleRecipeFiles(e) {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  files.forEach(f => { if (f.type.startsWith('image/')) recipeScanFiles.push(f); });
+  renderRecipeThumbs();
+  e.target.value = '';
+}
 
-  try {
-    // Use Tesseract.js to extract text from image
-    if (typeof Tesseract === 'undefined') {
-      showToast('OCR library not loaded');
-      return;
+function renderRecipeThumbs() {
+  const c = document.getElementById('recipe-thumbs');
+  c.innerHTML = recipeScanFiles.map((f, i) => {
+    const url = URL.createObjectURL(f);
+    return `<div class="upload-thumb"><img src="${url}"><div class="remove-thumb" onclick="removeRecipeThumb(${i})">✕</div></div>`;
+  }).join('');
+  document.getElementById('recipe-scan-go').style.display = recipeScanFiles.length ? 'block' : 'none';
+}
+
+function removeRecipeThumb(i) {
+  recipeScanFiles.splice(i, 1);
+  renderRecipeThumbs();
+}
+
+function detectRecipeName(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 2);
+  // Look for a title-like line at the top (short, no numbers, not an ingredient)
+  const ingredientWords = /^(\d|cup|tbsp|tsp|tablespoon|teaspoon|gram|kg|ml|litre|liter|oz|pound|pinch|handful|dash)/i;
+  for (const line of lines.slice(0, 8)) {
+    const clean = line.replace(/[^a-zA-Z\s'']/g, '').trim();
+    if (clean.length >= 4 && clean.length <= 50 && !ingredientWords.test(clean) && clean.split(' ').length <= 7) {
+      return clean.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+    }
+  }
+  return 'Recipe ' + new Date().toLocaleDateString();
+}
+
+function parseRecipeIngredients(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 2);
+  const ingredients = [];
+  const skipWords = /^(method|instructions|directions|steps|preparation|prep|preheat|serves|serving|yield|cook|bake|time|note|tip|optional)/i;
+
+  // Common ingredient quantity patterns
+  const qtyPattern = /^(\d+[\/⁄]?\d*\.?\d*)\s*(cups?|tbsps?|tsps?|tablespoons?|teaspoons?|grams?|g|kg|kgs?|ml|mls?|litres?|liters?|oz|ounces?|pounds?|lbs?|pinch|handful|dash|bunch|cloves?|cans?|packets?|boxes?|pieces?|slices?|rashers?|heads?|stalks?|sprigs?)?\s*[of\s]*(.+)/i;
+  const simpleQty = /^(\d+\.?\d*)\s+(.+)/;
+
+  let inIngredients = false;
+
+  for (const line of lines) {
+    if (/ingredients/i.test(line)) { inIngredients = true; continue; }
+    if (/^(method|instructions|directions|steps|preparation)/i.test(line)) break;
+    if (skipWords.test(line)) continue;
+
+    let name, qty = 1;
+
+    const qm = line.match(qtyPattern);
+    if (qm) {
+      qty = eval(qm[1].replace('⁄', '/')) || 1;
+      name = qm[3].trim();
+    } else {
+      const sm = line.match(simpleQty);
+      if (sm) { qty = parseFloat(sm[1]) || 1; name = sm[2].trim(); }
+      else { name = line; }
     }
 
-    const result = await Tesseract.recognize(file, 'eng', {
-      logger: m => console.log(m)
-    });
-    const extractedText = result.data.text;
+    // Clean name
+    name = name.replace(/[,;]$/, '').replace(/\(.*?\)/g, '').trim();
+    if (name.length < 2 || name.length > 60) continue;
+    if (/^\d+$/.test(name)) continue;
 
-    // Parse ingredients from OCR text
-    const lines = extractedText.split('\n').filter(l => l.trim());
-    const ingredients = [];
+    const matched = fuzzyMatchIngredient(name);
+    if (matched) {
+      const lastPrice = houseData.prices[matched.key].history[houseData.prices[matched.key].history.length - 1];
+      ingredients.push({ name: matched.name, priceKey: matched.key, qty, unitPrice: lastPrice.price, lineTotal: qty * lastPrice.price });
+    } else {
+      ingredients.push({ name: name.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '), priceKey: null, qty, unitPrice: null, lineTotal: null });
+    }
+  }
+  return ingredients;
+}
 
-    lines.forEach(line => {
-      // Simple parsing: look for patterns like "qty item" or "item qty"
-      const match = line.match(/^([^0-9]+?)[\s\-:–]*(\d+\.?\d*)?/);
-      if (match) {
-        const name = match[1].trim();
-        const qty = parseFloat(match[2]) || 1;
+async function startRecipeOCR() {
+  if (!recipeScanFiles.length) { showToast('Add at least one photo'); return; }
+  if (typeof Tesseract === 'undefined') { showToast('OCR library still loading...'); return; }
 
-        if (name.length > 2) {
-          const matched = fuzzyMatchIngredient(name);
-          if (matched) {
-            const lastPrice = houseData.prices[matched.key].history[houseData.prices[matched.key].history.length - 1];
-            ingredients.push({
-              name: matched.name,
-              priceKey: matched.key,
-              qty: qty,
-              unitPrice: lastPrice.price,
-              lineTotal: qty * lastPrice.price
-            });
-          } else {
-            ingredients.push({
-              name: name,
-              priceKey: null,
-              qty: qty,
-              unitPrice: null,
-              lineTotal: null
-            });
+  document.getElementById('recipe-scan-go').style.display = 'none';
+  document.getElementById('ocr-status').style.display = 'block';
+  document.getElementById('recipe-ocr-results').style.display = 'none';
+
+  let allText = '';
+  const total = recipeScanFiles.length;
+
+  try {
+    for (let i = 0; i < total; i++) {
+      document.getElementById('recipe-ocr-status-text').textContent = `Scanning image ${i + 1} of ${total}...`;
+      document.getElementById('recipe-ocr-bar').style.width = ((i / total) * 80) + '%';
+
+      const result = await Tesseract.recognize(recipeScanFiles[i], 'eng', {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            const pct = 80 * (i / total) + 80 * (m.progress / total);
+            document.getElementById('recipe-ocr-bar').style.width = pct + '%';
           }
         }
-      }
-    });
+      });
+      allText += result.data.text + '\n';
+    }
 
-    // Show results for confirmation
+    document.getElementById('recipe-ocr-status-text').textContent = 'Extracting ingredients...';
+    document.getElementById('recipe-ocr-bar').style.width = '95%';
+
+    const recipeName = detectRecipeName(allText);
+    const ingredients = parseRecipeIngredients(allText);
+
     if (ingredients.length === 0) {
-      showToast('No ingredients detected. Try manual entry.');
+      showToast('No ingredients detected. Try clearer photos.');
       document.getElementById('ocr-status').style.display = 'none';
-      cancelRecipeOCR();
+      document.getElementById('recipe-scan-go').style.display = 'block';
       return;
     }
 
     window.ocrIngredientsData = ingredients;
-    const ingredientsHTML = ingredients.map((ing, idx) => `
+    document.getElementById('ocr-recipe-name').value = recipeName;
+
+    const c = houseData.currency;
+    document.getElementById('ocr-ingredients').innerHTML = ingredients.map((ing, idx) => `
       <div class="ingredient-row">
         <input type="text" value="${ing.name}" placeholder="Ingredient name" onchange="window.ocrIngredientsData[${idx}].name = this.value">
-        <span style="font-size:.75rem;color:var(--text3)">${ing.qty}</span>
-        ${ing.priceKey ? `<span style="font-size:.75rem;color:var(--accent)">${houseData.currency} ${ing.unitPrice.toFixed(2)}</span>` : '<span style="font-size:.75rem;color:var(--text3)">Not in list</span>'}
+        <span style="font-size:.75rem;color:var(--text3)">×${ing.qty}</span>
+        ${ing.priceKey ? `<span style="font-size:.75rem;color:var(--accent)">${c} ${ing.unitPrice.toFixed(2)}</span>` : '<span style="font-size:.75rem;color:var(--text3)">Not in list</span>'}
+        <button onclick="window.ocrIngredientsData.splice(${idx},1);startRecipeOCRRender()">✕</button>
       </div>
     `).join('');
 
-    document.getElementById('ocr-ingredients').innerHTML = ingredientsHTML;
     document.getElementById('ocr-status').style.display = 'none';
     document.getElementById('recipe-ocr-results').style.display = 'block';
   } catch (err) {
-    console.error('OCR error:', err);
+    console.error('Recipe OCR error:', err);
     showToast('OCR error: ' + err.message);
     document.getElementById('ocr-status').style.display = 'none';
+    document.getElementById('recipe-scan-go').style.display = 'block';
   }
+}
+
+function startRecipeOCRRender() {
+  const ingredients = window.ocrIngredientsData || [];
+  const c = houseData.currency;
+  document.getElementById('ocr-ingredients').innerHTML = ingredients.map((ing, idx) => `
+    <div class="ingredient-row">
+      <input type="text" value="${ing.name}" placeholder="Ingredient name" onchange="window.ocrIngredientsData[${idx}].name = this.value">
+      <span style="font-size:.75rem;color:var(--text3)">×${ing.qty}</span>
+      ${ing.priceKey ? `<span style="font-size:.75rem;color:var(--accent)">${c} ${ing.unitPrice.toFixed(2)}</span>` : '<span style="font-size:.75rem;color:var(--text3)">Not in list</span>'}
+      <button onclick="window.ocrIngredientsData.splice(${idx},1);startRecipeOCRRender()">✕</button>
+    </div>
+  `).join('');
 }
 
 function saveRecipeFromOCR() {
   const ingredients = window.ocrIngredientsData || [];
   if (ingredients.length === 0) { showToast('No ingredients'); return; }
 
-  let recipeName = 'Recipe ' + new Date().toLocaleDateString();
-  const customName = prompt('Recipe name:', recipeName);
-  if (customName === null) return;
-  if (customName.trim()) recipeName = customName.trim();
-
+  const recipeName = document.getElementById('ocr-recipe-name').value.trim() || 'Recipe ' + new Date().toLocaleDateString();
   const totalCost = ingredients.reduce((s, i) => s + (i.lineTotal || 0), 0);
 
   houseData.recipes.unshift({
@@ -1222,11 +1558,14 @@ function saveRecipeFromOCR() {
 }
 
 function cancelRecipeOCR() {
+  recipeScanFiles = [];
   document.getElementById('recipe-file-upload').value = '';
   document.getElementById('ocr-status').style.display = 'none';
   document.getElementById('recipe-ocr-results').style.display = 'none';
   document.getElementById('recipe-step-scan').style.display = 'none';
   document.getElementById('recipe-step-1').style.display = 'block';
+  document.getElementById('recipe-thumbs').innerHTML = '';
+  document.getElementById('recipe-scan-go').style.display = 'none';
   window.ocrIngredientsData = null;
 }
 
